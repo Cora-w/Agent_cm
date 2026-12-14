@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Context 与 Memory · Agent </title>
+<style>
+:root{
+  --ctx:#111827; --mem:#6b7280;
+  --bg:#fafaf8; --ink:#1f2937; --mut:#6b7280;
+  --line:#e5e7eb; --card:#ffffff; --code:#1e293b;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth;overflow-x:hidden}
+body{background:var(--bg);color:var(--ink);line-height:1.75;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;overflow-x:hidden}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
+#progress{position:fixed;top:0;left:0;height:2px;width:0;z-index:99;background:var(--ctx)}
+.wrap{max-width:880px;margin:0 auto;padding:0 24px}
+.wrap-wide{max-width:1180px;margin:0 auto;padding:0 24px}
+section{padding:72px 0 64px;border-top:1px solid var(--line)}
+h1{font-size:clamp(2.2rem,6vw,3.4rem);line-height:1.2;letter-spacing:.5px}
+h2{font-size:1.55rem;display:inline;vertical-align:middle}
+h3{font-size:1rem}
+.lede{color:var(--mut);margin:14px 0 30px;max-width:660px}
+.t-b{color:var(--ctx)} .t-a{color:var(--mem)}
+.sec-head{margin-bottom:6px}
+.num{display:inline-flex;width:34px;height:34px;align-items:center;justify-content:center;
+  border-radius:9px;font-weight:700;font-size:.95rem;color:#fff;margin-right:12px;vertical-align:middle}
+.num.b{background:var(--ctx)} .num.a{background:var(--mem)} .num.n{background:#9ca3af}
+.term-badge{display:inline-block;font-size:.75rem;font-weight:600;padding:1px 9px;border-radius:999px;
+  border:1px solid;vertical-align:middle;margin:0 2px;white-space:nowrap}
+.term-badge.b{color:var(--ctx);border-color:var(--ctx);background:rgba(17,24,39,.06)}
+.term-badge.a{color:var(--mem);border-color:var(--mem);background:rgba(107,114,128,.10)}
+ 
+/* ---------- Hero ---------- */
+.hero{position:relative;min-height:100vh;min-height:100svh;display:flex;align-items:center;border-top:none;
+  padding:90px 0 70px;overflow:hidden}
+.hero::before{content:'';position:absolute;inset:0;pointer-events:none;
+  background:
+    radial-gradient(60% 55% at 22% 30%, rgba(17,24,39,.07), transparent 70%),
+    radial-gradient(60% 55% at 78% 72%, rgba(107,114,128,.10), transparent 70%);
+  animation:breathe 8s ease-in-out infinite}
+@keyframes breathe{0%,100%{opacity:.55;transform:scale(1)}50%{opacity:1;transform:scale(1.06)}}
+.hero-in{position:relative;text-align:center}
+.hero .sub{font-size:1.15rem;font-weight:600;margin-top:14px;color:#374151}
+.hero .guide{color:var(--mut);margin-top:14px}
+.arrow{display:inline-block;margin-top:44px;color:var(--mut);text-decoration:none;font-size:1.5rem;
+  animation:bob 2s ease-in-out infinite}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(8px)}}
+ 
+/* ---------- reveal ---------- */
+.rv-i{opacity:0;transform:translateY(24px);transition:opacity .6s ease-out,transform .6s ease-out}
+.rv-i.in{opacity:1;transform:none}
+ 
+/* ---------- cards ---------- */
+.cards{display:grid;gap:16px;margin-top:26px}
+.cards.c2{grid-template-columns:1fr 1fr}
+.cards.c3{grid-template-columns:repeat(3,1fr)}
+.cards.c4{grid-template-columns:repeat(2,1fr)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;
+  transition:transform .2s ease,box-shadow .2s ease}
+.card:hover{transform:translateY(-4px);box-shadow:0 10px 24px rgba(15,23,42,.08)}
+.card h3{margin-bottom:8px}
+.card .who{font-size:.75rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.who.b{color:var(--ctx)} .who.a{color:var(--mem)}
+.quote{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--ctx);
+  border-radius:12px;padding:20px 24px;margin-top:26px}
+.quote p+p{margin-top:14px}
+.figure{margin-top:28px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.figure svg{display:block;width:100%;height:auto}
+.figure figcaption{text-align:center;color:var(--mut);font-size:.82rem;margin-top:10px}
+ 
+/* band 强调条 */
+.band{width:100vw;margin-left:calc(50% - 50vw);background:#f3f4f6;border-top:1px solid var(--line);
+  border-bottom:1px solid var(--line);padding:24px;text-align:center;font-weight:600;font-size:1.05rem}
+ 
+/* dl 定义列表 */
+dl.defs{margin-top:24px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px 24px}
+dl.defs > div{padding:12px 0;border-bottom:1px dashed var(--line)}
+dl.defs > div:last-child{border-bottom:none}
+dl.defs dt{font-weight:700;display:inline}
+dl.defs dd{display:inline;color:#374151}
+ 
+/* profile 上下文窗口剖面图 */
+.profile{margin-top:26px;display:flex;flex-direction:column;gap:8px}
+.pf-row{position:relative;border-radius:8px;padding:8px 14px;font-size:.85rem;display:flex;
+  justify-content:space-between;gap:12px;align-items:center;min-height:40px}
+.pf-row > span{position:relative;z-index:1}
+.pf-row::before{content:'';position:absolute;top:0;bottom:0;left:0;border-radius:8px}
+.pf-row.blue::before{background:rgba(17,24,39,.08);border:1px solid rgba(17,24,39,.35);width:var(--w)}
+.pf-row.stripes::before{background:repeating-linear-gradient(45deg,rgba(17,24,39,.10) 0 8px,rgba(17,24,39,.04) 8px 16px);
+  border:1px solid rgba(17,24,39,.35);width:var(--w)}
+.pf-row.amber::before{background:rgba(107,114,128,.07);border:1.5px dashed rgba(107,114,128,.55);width:var(--w)}
+.pf-row .mono{font-size:.78rem;color:var(--mut);white-space:nowrap}
+ 
+/* 8s 计量动画 */
+.tube-wrap{margin-top:28px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 24px}
+.tube{position:relative;height:16px;background:#f3f4f6;border-radius:99px}
+.tube > i{position:absolute;left:0;top:0;bottom:0;width:20%;border-radius:99px;background:var(--ctx);
+  animation:tube 8s ease-in-out infinite}
+.tube .mark{position:absolute;left:90%;top:-7px;bottom:-7px;width:2px;background:#111827;
+  animation:blink .5s step-end infinite}
+.tube .mark::after{content:'90%';position:absolute;top:-20px;left:-14px;font-size:.7rem;color:#111827}
+@keyframes tube{0%{width:20%;background:var(--ctx)}62%{width:92%;background:var(--ctx)}
+  64%,86%{width:92%;background:#111827}100%{width:20%;background:var(--ctx)}}
+@keyframes blink{50%{opacity:.2}}
+.tube-note{color:var(--mut);font-size:.82rem;margin-top:12px}
+ 
+/* strategy icons */
+.icn{width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;
+  margin-bottom:12px}
+.icn svg{width:20px;height:20px}
+.icn.b{background:rgba(17,24,39,.08);color:var(--ctx)}
+.icn.a{background:rgba(107,114,128,.12);color:var(--mem)}
+.card.amber-line{border:1.5px solid rgba(107,114,128,.55)}
+.card p{font-size:.92rem;color:#374151}
+.card .how{color:var(--mut);font-size:.85rem;margin-top:8px}
+ 
+/* ring diagram */
+.ring-wrap{display:flex;justify-content:center;margin-top:10px}
+ 
+/* ---------- demo ---------- */
+.demo-grid{display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:16px;margin-top:8px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;
+  display:flex;flex-direction:column;min-height:460px}
+.panel h3{display:flex;align-items:center;gap:2px;margin-bottom:12px;color:#374151}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px;flex:none}
+.dot.b{background:var(--ctx)} .dot.a{background:var(--mem)}
+.log{flex:1;overflow-y:auto;max-height:540px;display:flex;flex-direction:column;gap:10px;
+  font-size:.86rem;padding-right:4px}
+.msg-user{align-self:flex-end;background:#f3f4f6;border-radius:12px;padding:8px 14px;max-width:94%}
+.msg-model{align-self:flex-start;border-left:3px solid var(--ctx);background:#f3f4f6;
+  padding:8px 14px;border-radius:8px;max-width:96%}
+.msg-tool{align-self:stretch;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:8px;
+  padding:6px 12px;font-size:.8rem;color:#475569}
+.msg-ans{align-self:stretch;background:rgba(17,24,39,.06);border:1px solid rgba(17,24,39,.35);
+  border-radius:10px;padding:10px 14px;font-weight:600}
+.sys-b{align-self:stretch;color:var(--ctx);background:rgba(17,24,39,.05);
+  border:1px solid rgba(17,24,39,.3);border-radius:8px;padding:6px 12px;font-size:.82rem}
+.sys-a{align-self:stretch;color:var(--mem);background:rgba(107,114,128,.08);
+  border:1px solid rgba(107,114,128,.35);border-radius:8px;padding:6px 12px;font-size:.82rem}
+.note{display:block;font-size:.75rem;color:var(--mem);margin-top:3px}
+.msg-user,.msg-model,.msg-tool,.msg-ans,.sys-b,.sys-a{animation:slideIn .3s ease-out both}
+@keyframes slideIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+ 
+.ctx-panel-inner{transition:opacity .4s ease}
+.ctx-panel-inner.clearing{opacity:0}
+.ck{display:flex;justify-content:space-between;align-items:center;gap:8px;
+  background:rgba(17,24,39,.06);border:1px solid rgba(17,24,39,.3);color:#111827;
+  border-radius:8px;padding:6px 12px;font-size:.8rem;margin-bottom:6px;overflow:hidden}
+.ck .mono{font-size:.74rem;white-space:nowrap}
+.ck.new{animation:slideIn .3s ease-out both}
+.ck.big{border-color:#9ca3af;background:#f3f4f6;color:#111827}
+.ck.mem{border-color:var(--mem);background:rgba(107,114,128,.10);color:#374151}
+.ck.summary{border:1.5px dashed var(--ctx);background:rgba(17,24,39,.04);color:#111827}
+.ck.shake{animation:shakeX .5s ease;border-color:#111827 !important;
+  box-shadow:0 0 0 2px rgba(17,24,39,.25)}
+.ck.gone{opacity:0;height:0;padding-top:0;padding-bottom:0;margin-bottom:0;border-width:0;overflow:hidden;
+  transition:all .55s ease}
+@keyframes shakeX{10%,90%{transform:translateX(-2px)}20%,80%{transform:translateX(3px)}
+  30%,50%,70%{transform:translateX(-5px)}40%,60%{transform:translateX(5px)}}
+.meter-wrap{display:flex;align-items:center;gap:10px;margin-top:12px}
+.meter{flex:1;height:10px;background:#e5e7eb;border-radius:99px;overflow:hidden}
+.meter > i{display:block;height:100%;width:10%;background:var(--ctx);border-radius:99px;
+  transition:width .6s ease,background .3s ease}
+.meter.danger > i{background:#111827;animation:blink .7s step-end infinite}
+#meterText{font-size:.78rem;color:var(--mut);min-width:38px;text-align:right}
+ 
+.mem-panel{border:1.5px solid rgba(107,114,128,.5)}
+.mem{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.78rem;
+  flex:1;display:flex;flex-direction:column;gap:6px}
+.mem-empty{color:#9ca3af;font-style:italic}
+.mem-line{padding:6px 10px;border-radius:8px;border:1px solid #d1d5db;
+  background:#f3f4f6;color:#374151;overflow-wrap:anywhere}
+.mem-line.new{animation:memIn .5s ease both}
+@keyframes memIn{from{opacity:0;transform:translateX(16px);background:rgba(107,114,128,.3)}
+  to{opacity:1;transform:none;background:#f3f4f6}}
+.mem-line.pulse{animation:pulseA .6s ease 3}
+@keyframes pulseA{0%,100%{background:#f3f4f6}50%{background:rgba(107,114,128,.3)}}
+#badgeZone{margin-top:12px;min-height:26px}
+.badge{margin-top:6px}
+.badge span{display:inline-block;font-size:.78rem;font-weight:600;border-radius:999px;
+  padding:3px 14px;border:1.5px solid}
+.badge.b span{color:var(--ctx);border-color:var(--ctx);background:rgba(17,24,39,.05)}
+.badge.a span{color:var(--mem);border-color:var(--mem);background:rgba(107,114,128,.10)}
+ 
+.controls{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
+.btn{border:none;cursor:pointer;font-size:.92rem;font-weight:600;border-radius:10px;
+  padding:10px 22px;background:var(--ctx);color:#fff;transition:filter .2s ease}
+.btn:hover{filter:brightness(1.35)}
+.btn:focus-visible{outline:3px solid rgba(17,24,39,.35);outline-offset:2px}
+.btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
+.btn.ghost:hover{border-color:#cbd5e1;background:#f8fafc}
+ 
+/* ---------- code ---------- */
+.code{background:var(--code);color:#e2e8f0;border-radius:14px;padding:22px 24px;overflow-x:auto;
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.82rem;line-height:1.7;
+  margin-top:26px}
+.code .k{color:#d1d5db} .code .s{color:#9ca3af} .code .c{color:#64748b;font-style:italic}
+.code-notes{margin-top:14px;color:var(--mut);font-size:.8rem;line-height:1.9}
+.code-notes p{display:flex;gap:8px}
+.code-notes p::before{content:'—';color:#cbd5e1;flex:none}
+ 
+dl.defs.tight{margin-top:20px}
+.page-foot{padding:56px 0 72px;text-align:center;border-top:1px solid var(--line)}
+.page-foot .l1{font-weight:600;font-size:1.02rem}
+.page-foot .l2{color:#9ca3af;font-size:.85rem;margin-top:8px}
+footer{padding:26px 0;text-align:center;color:#9ca3af;font-size:.8rem}
+ 
+@media (max-width:1023px){
+  .demo-grid{grid-template-columns:1fr}
+  .panel{min-height:0}
+  .log{max-height:320px}
+  .cards.c3{grid-template-columns:1fr}
+  .cards.c4{grid-template-columns:1fr}
+}
+@media (max-width:640px){
+  .cards.c2{grid-template-columns:1fr}
+  section{padding:56px 0 48px}
+  .hero{min-height:100svh}
+}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation:none !important;transition:none !important}
+  html{scroll-behavior:auto}
+  .rv-i{opacity:1;transform:none}
+}
+</style>
+</head>
+<body>
+<div id="progress" aria-hidden="true"></div>
+ 
+<!-- 0. Hero -->
+<header class="hero">
+  <div class="wrap hero-in">
+    <h1 class="rv-i"><span class="t-b">Context</span> 与 <span class="t-a">Memory</span></h1>
+    <p class="sub rv-i"></p>
+    <p class="guide rv-i"></p>
+    <a class="arrow rv-i" href="#s1" aria-label="向下滚动">↓</a>
+  </div>
+</header>
+ 
+<!-- 1. 两个概念 -->
+<section id="s1">
+  <div class="wrap">
+    <div class="sec-head rv-i"><span class="num b">1</span><h2>两个概念：工作台与文件柜</h2></div>
+    <p class="lede rv-i"><span class="term-badge b">Context</span>是模型这一轮的「工作台」，<span class="term-badge a">Memory</span>是它长期保有的「文件柜」。</p>
+    <div class="quote rv-i">
+      <p><strong><span class="t-b">Context（上下文）</span></strong>：模型一次调用能看到的全部信息。它是<strong>工作台</strong>：随手可得，但空间有限，这一轮结束就清空。</p>
+      <p><strong><span class="t-a">Memory（记忆）</span></strong>：跨调用、跨任务持久保存的信息。它是<strong>文件柜</strong>：容量大，但必须主动「写入」、主动「翻找」。</p>
+    </div>
+    <figure class="figure rv-i">
+      <svg viewBox="0 0 640 250" role="img" aria-label="Context 与 Memory 关系示意图">
+        <g stroke-linecap="round" stroke-linejoin="round" font-family="inherit">
+          <!-- desk -->
+          <g stroke="#111827" fill="none" stroke-width="2">
+            <rect x="60" y="105" width="180" height="14" rx="4" fill="rgba(17,24,39,.06)"/>
+            <line x1="80" y1="119" x2="72" y2="185"/><line x1="220" y1="119" x2="228" y2="185"/>
+            <line x1="140" y1="119" x2="140" y2="185" stroke-dasharray="3 4"/>
+          </g>
+          <text x="150" y="215" text-anchor="middle" fill="#111827" font-size="14" font-weight="600">工作台 · Context</text>
+          <text x="150" y="97" text-anchor="middle" fill="#64748b" font-size="12">空间有限 · 每轮清空</text>
+          <!-- cabinet -->
+          <g stroke="#6b7280" fill="none" stroke-width="2">
+            <rect x="400" y="80" width="180" height="110" rx="6" fill="rgba(107,114,128,.07)"/>
+            <line x1="400" y1="117" x2="580" y2="117"/><line x1="400" y1="153" x2="580" y2="153"/>
+            <line x1="478" y1="98" x2="502" y2="98"/><line x1="478" y1="135" x2="502" y2="135"/><line x1="478" y1="171" x2="502" y2="171"/>
+          </g>
+          <text x="490" y="215" text-anchor="middle" fill="#6b7280" font-size="14" font-weight="600">文件柜 · Memory</text>
+          <text x="490" y="72" text-anchor="middle" fill="#64748b" font-size="12">容量大 · 长期保留</text>
+          <!-- arrows -->
+          <defs>
+            <marker id="ah-b" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#111827"/></marker>
+            <marker id="ah-a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#6b7280"/></marker>
+          </defs>
+          <path d="M250 92 C 310 66, 330 66, 392 92" fill="none" stroke="#111827" stroke-width="2" marker-end="url(#ah-b)"/>
+          <text x="320" y="58" text-anchor="middle" fill="#111827" font-size="13" font-weight="600">写入 write</text>
+          <path d="M392 168 C 330 196, 310 196, 250 168" fill="none" stroke="#6b7280" stroke-width="2" marker-end="url(#ah-a)"/>
+          <text x="320" y="212" text-anchor="middle" fill="#6b7280" font-size="13" font-weight="600">检索 recall</text>
+        </g>
+      </svg>
+      <figcaption>左：工作台（黑），会被清空；右：文件柜（灰），持久但要主动写入和翻找。</figcaption>
+    </figure>
+  </div>
+  <div class="band rv-i" style="margin-top:44px"><span class="t-a">Memory</span> 是 <span class="t-b">Context</span> 的来源之一；<span class="t-b">Context</span> 是 <span class="t-a">Memory</span> 的窗口。</div>
+</section>
+ 
+<!-- 2. Context 里有什么 -->
+<section id="s2">
+  <div class="wrap">
+    <div class="sec-head rv-i"><span class="num b">2</span><h2>Context 里有什么</h2></div>
+    <p class="lede rv-i">把上下文窗口切开看，每层的宽度就是它吃掉的「预算」。第一课的 <code class="mono">context.history</code> 只是其中一层。</p>
+    <div class="profile rv-i">
+      <div class="pf-row blue" style="--w:34%"><span>系统提示 system prompt</span><span class="mono">固定小块 · 每次都在</span></div>
+      <div class="pf-row blue" style="--w:24%"><span>用户目标 goal</span><span class="mono">固定小块</span></div>
+      <div class="pf-row stripes" style="--w:68%"><span>历史消息与工具结果 history</span><span class="mono">↑ 随执行不断变长</span></div>
+      <div class="pf-row blue" style="--w:46%"><span>工具定义 tool definitions</span><span class="mono">固定中块</span></div>
+      <div class="pf-row amber" style="--w:36%"><span>检索进来的资料</span><span class="mono">本课新角色 · 来自 Memory</span></div>
+    </div>
+    <dl class="defs rv-i">
+      <div><dt>系统提示：</dt><dd>设定角色、规则和边界，每次调用都在。</dd></div>
+      <div><dt>用户目标：</dt><dd>本次任务要做什么。</dd></div>
+      <div><dt>历史消息：</dt><dd>之前的对话与每一步工具结果，越执行越大。</dd></div>
+      <div><dt>工具定义：</dt><dd>告诉模型有哪些工具、参数格式。</dd></div>
+      <div><dt>检索资料：</dt><dd>按需要从外部或记忆里查回来的内容。</dd></div>
+    </dl>
+  </div>
+</section>
+ 
+<!-- 3. Context 会出什么问题 -->
+<section id="s3">
+  <div class="wrap">
+    <div class="sec-head rv-i"><span class="num b">3</span><h2>Context 会出什么问题</h2></div>
+    <p class="lede rv-i">工作台有三种典型翻车方式。</p>
+    <div class="cards c3 rv-i">
+      <div class="card rv-i"><p class="who b">问题一</p><h3>装不下</h3><p>窗口有上限（以 token 计）。长任务越滚越大，一旦逼近上限，最早的信息会被截掉。</p></div>
+      <div class="card rv-i"><p class="who b">问题二</p><h3>被污染</h3><p>一次失败的工具调用、一段无关输出留在上下文里，模型会被它带偏——上下文不会自动「变干净」。</p></div>
+      <div class="card rv-i"><p class="who b">问题三</p><h3>被稀释</h3><p>开头写下的目标，被中间大量过程数据淹没，模型做着做着忘了最初要什么。</p></div>
+    </div>
+    <div class="tube-wrap rv-i">
+      <div class="tube" aria-hidden="true"><i></i><span class="mark"></span></div>
+      <p class="tube-note">一个长任务的上下文占用：20% → 92%，越过 90% 红线——该处理了（8 秒循环演示）。</p>
+    </div>
+  </div>
+</section>
+ 
+<!-- 4. 四种管理策略 -->
+<section id="s4">
+  <div class="wrap">
+    <div class="sec-head rv-i"><span class="num b">4</span><h2>Context 的四种管理策略</h2></div>
+    <p class="lede rv-i">针对三个问题，工程上有四种通用对策——第 7 节演示会用到其中两种。</p>
+    <div class="cards c4 rv-i">
+      <div class="card rv-i">
+        <div class="icn b"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h10M4 17h7"/></svg></div>
+        <h3>压缩 compaction</h3>
+        <p>把旧历史摘要成几句话，腾出空间。</p>
+        <p class="how">代价：细节丢失，摘要要挑重点。</p>
+      </div>
+      <div class="card rv-i">
+        <div class="icn b"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 6l7 7 7-7M5 13l7 7 7-7" opacity=".4"/><path d="M5 6l7 7 7-7"/></svg></div>
+        <h3>裁剪 trimming</h3>
+        <p>直接丢掉过期的工具结果，只保留结论。</p>
+        <p class="how">适合「中间计算过程可再生成」的场景。</p>
+      </div>
+      <div class="card rv-i amber-line">
+        <div class="icn a"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 3h9l3 3v15H6z"/><path d="M9 9h6M9 13h6M9 17h4"/></svg></div>
+        <h3>记笔记 scratchpad</h3>
+        <p>把关键状态写进一个持久文件，需要时重读。</p>
+        <p class="how">是通向 <span class="term-badge a">Memory</span> 的桥。</p>
+      </div>
+      <div class="card rv-i">
+        <div class="icn b"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg></div>
+        <h3>按需检索 just-in-time</h3>
+        <p>不预先塞满上下文，用到再查。</p>
+        <p class="how">和「预先全量读入」相对。</p>
+      </div>
+    </div>
+  </div>
+</section>
+ 
+<!-- 5. Memory 的三种类型 -->
+<section id="s5">
+  <div class="wrap">
+    <div class="sec-head rv-i"><span class="num a">5</span><h2>Memory 的三种类型</h2></div>
+    <p class="lede rv-i">短期记忆 ≈ 当前会话的对话历史；要设计的是长期记忆。</p>
+    <div class="cards c3 rv-i">
+      <div class="card rv-i" style="border-top:3px solid var(--mem)">
+        <h3><span class="t-a">事实</span> <span class="mono" style="font-size:.8rem;color:var(--mut)">factual</span></h3>
+        <p>用户偏好、项目背景。</p>
+        <p class="how mono">例：「这位用户总是周五开会。」</p>
+      </div>
+      <div class="card rv-i" style="border-top:3px solid var(--mem)">
+        <h3><span class="t-a">经历</span> <span class="mono" style="font-size:.8rem;color:var(--mut)">episodic</span></h3>
+        <p>做过什么任务、当时发生了什么。</p>
+        <p class="how mono">例：「上周修正过 meeting.docx 的错字。」</p>
+      </div>
+      <div class="card rv-i" style="border-top:3px solid var(--mem)">
+        <h3><span class="t-a">经验</span> <span class="mono" style="font-size:.8rem;color:var(--mut)">procedural</span></h3>
+        <p>哪些做法成功、哪些失败。</p>
+        <p class="how mono">例：「readDocument 返回很长，先 findText 再局部处理更省空间。」</p>
+      </div>
+    </div>
+  </div>
+</section>
+ 
+<!-- 6. Memory 的运作循环 -->
+<section id="s6">
+  <div class="wrap">
+    <div class="sec-head rv-i"><span class="num a">6</span><h2>Memory 的运作循环</h2></div>
+    <p class="lede rv-i">记忆有自己的生命周期——本课第二个重点。</p>
+    <div class="ring-wrap rv-i">
+      <svg viewBox="0 0 360 360" width="340" height="340" role="img" aria-label="记忆运作循环：写入、检索、更新/遗忘">
+        <defs>
+          <marker id="ring-a" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#6b7280"/></marker>
+        </defs>
+        <g fill="none" stroke="#6b7280" stroke-width="2.5">
+          <path d="M 202.9 72.4 A 110 110 0 0 1 284.6 214" marker-end="url(#ring-a)"/>
+          <path d="M 261.7 253.7 A 110 110 0 0 1 98.3 253.7" marker-end="url(#ring-a)"/>
+          <path d="M 75.4 214 A 110 110 0 0 1 157.1 72.4" marker-end="url(#ring-a)"/>
+        </g>
+        <g>
+          <circle cx="180" cy="70" r="36" fill="#fff" stroke="#6b7280" stroke-width="2"/>
+          <text x="180" y="66" text-anchor="middle" fill="#111827" font-size="15" font-weight="700">写入</text>
+          <text x="180" y="84" text-anchor="middle" fill="#6b7280" font-size="11">write</text>
+          <circle cx="275" cy="235" r="36" fill="#fff" stroke="#6b7280" stroke-width="2"/>
+          <text x="275" y="231" text-anchor="middle" fill="#111827" font-size="15" font-weight="700">检索</text>
+          <text x="275" y="249" text-anchor="middle" fill="#6b7280" font-size="11">recall</text>
+          <circle cx="85" cy="235" r="36" fill="#fff" stroke="#6b7280" stroke-width="2"/>
+          <text x="85" y="228" text-anchor="middle" fill="#111827" font-size="14" font-weight="700">更新/遗忘</text>
+          <text x="85" y="247" text-anchor="middle" fill="#6b7280" font-size="11">update</text>
+        </g>
+        <text x="180" y="176" text-anchor="middle" fill="#64748b" font-size="12">任务结束时提炼</text>
+        <text x="180" y="193" text-anchor="middle" fill="#64748b" font-size="12">新任务开始时读入</text>
+        <text x="180" y="210" text-anchor="middle" fill="#64748b" font-size="12">过时信息改写或删除</text>
+      </svg>
+    </div>
+  </div>
+  <div class="band rv-i" style="margin-top:40px">记忆不是录像，是主动记的笔记——写什么、不写什么，需要策略。</div>
+</section>
+<!-- 7. 交互演示 -->
+<section id="s7">
+  <div class="wrap wrap-wide">
+    <div class="sec-head rv-i"><span class="num b">7</span><h2>演示：同一个任务，第二次为什么快了？</h2></div>
+    <p class="lede rv-i">第一幕照常执行；第二幕是新会话，看开局多了什么。计量口径：1% = 100 token。</p>
+    <div class="demo-grid rv-i">
+      <div class="panel">
+        <h3><span class="dot b"></span>执行日志</h3>
+        <div class="log" id="log" aria-live="polite"></div>
+      </div>
+      <div class="panel">
+        <h3><span class="dot b"></span>上下文窗口</h3>
+        <div class="ctx-panel-inner" id="ctxInner">
+          <div id="fixedZone"></div>
+          <div id="histZone"></div>
+        </div>
+        <div class="meter-wrap">
+          <div class="meter" id="meterBox"><i id="meterFill"></i></div>
+          <span class="mono" id="meterText">10%</span>
+        </div>
+      </div>
+      <div class="panel mem-panel">
+        <h3><span class="dot a"></span>MEMORY.md</h3>
+        <div class="mem" id="memZone">
+          <p class="mem-empty" id="memEmpty">（空 —— 第一次会话，还没有记忆）</p>
+        </div>
+        <div id="badgeZone"></div>
+      </div>
+    </div>
+    <div class="controls rv-i">
+      <button class="btn" id="btnNext">下一步 ▸</button>
+      <button class="btn ghost" id="btnAuto" aria-pressed="false">自动播放</button>
+      <button class="btn ghost" id="btnReset">重置</button>
+    </div>
+  </div>
+</section>
+ 
+<!-- 8. 核心代码 -->
+<section id="s8">
+  <div class="wrap">
+    <div class="sec-head rv-i"><span class="num b">8</span><h2>核心代码：在 agentLoop 上加四处</h2></div>
+    <p class="lede rv-i">在第一课的 <code class="mono">agentLoop</code> 上新增四处。<span class="t-b">黑注</span>＝上下文管理，<span class="t-a">灰注</span>＝记忆管理。</p>
+    <pre class="code rv-i"><code id="codeBlock">const WINDOW_LIMIT = 100_000; // 上下文窗口上限（token，教学用假设值）
+ 
+async function agentLoop(goal: string, maxSteps = 16) {
+  const memory = await loadMemory();               // ① 开局：从文件柜取记忆
+  const relevant = recall(memory, goal);           // ② 检索：只取与目标相关的部分
+  const context = { goal, history: [], notes: relevant };
+ 
+  for (let step = 0; step &lt; maxSteps; step++) {
+    if (tokenCount(context) &gt; WINDOW_LIMIT * 0.9) {
+      context.history = await compact(context.history); // ③ 压缩：旧历史 → 摘要
+    }
+    const decision = await model({ ...context, tools });
+    if (decision.done) {
+      await saveMemory(memory, reflect(goal, context.history)); // ④ 收尾：提炼本次经历写入记忆
+      return decision.answer;
+    }
+    const result = await execute(decision.action);
+    context.history.push({ action: decision.action, result });
+  }
+  throw new Error("达到最大步数");
+}
+ 
+// loadMemory/saveMemory: 读写 MEMORY.md（长期记忆的载体）
+// recall(memory, goal):  检索相关条目塞进 context.notes
+// reflect(goal, history): 把本次执行提炼成"事实 + 经历 + 经验"写回
+// compact(history):      把旧消息列表压成一段摘要文本</code></pre>
+    <div class="code-notes rv-i">
+      <p>记忆的载体：一个 Markdown 笔记文件就够用了。</p>
+      <p>向量库/数据库：当记忆条目成千上万时才需要，本课只需知道“检索”这个动作。</p>
+      <p>上下文管理是每轮的事，记忆管理是每个任务的事。</p>
+    </div>
+  </div>
+</section>
+ 
+<!-- 9. 系统结构图 -->
+<section id="s9">
+  <div class="wrap">
+    <div class="sec-head rv-i"><span class="num a">9</span><h2>系统结构图</h2></div>
+    <p class="lede rv-i">第一课的结构图，加上记忆与压缩。</p>
+    <figure class="figure rv-i">
+      <svg viewBox="0 0 760 360" role="img" aria-label="系统结构图：运行时、模型、上下文、记忆">
+        <defs>
+          <marker id="st-b" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#111827"/></marker>
+          <marker id="st-a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#6b7280"/></marker>
+        </defs>
+        <rect x="18" y="18" width="724" height="324" rx="16" fill="none" stroke="#9ca3af" stroke-width="1.5" stroke-dasharray="7 6"/>
+        <text x="40" y="48" fill="#64748b" font-size="14" font-weight="600">运行时 runtime</text>
+        <text x="720" y="48" text-anchor="end" fill="#6b7280" font-size="12">比第一课多了：压缩触发 + 记忆调度</text>
+        <rect x="300" y="150" width="160" height="62" rx="10" fill="rgba(15,23,42,.04)" stroke="#334155" stroke-width="2"/>
+        <text x="380" y="186" text-anchor="middle" fill="#1f2937" font-size="16" font-weight="700">模型</text>
+        <rect x="56" y="150" width="158" height="62" rx="10" fill="rgba(17,24,39,.05)" stroke="#111827" stroke-width="2"/>
+        <text x="135" y="178" text-anchor="middle" fill="#111827" font-size="15" font-weight="700">上下文</text>
+        <text x="135" y="198" text-anchor="middle" fill="#111827" font-size="11">工作台 · 有限易失</text>
+        <rect x="546" y="150" width="158" height="62" rx="10" fill="rgba(107,114,128,.07)" stroke="#6b7280" stroke-width="2"/>
+        <text x="625" y="178" text-anchor="middle" fill="#6b7280" font-size="15" font-weight="700">记忆</text>
+        <text x="625" y="198" text-anchor="middle" fill="#6b7280" font-size="11">文件柜 · 持久大容量</text>
+        <line x1="214" y1="181" x2="300" y2="181" stroke="#111827" stroke-width="2" marker-end="url(#st-b)"/>
+        <line x1="300" y1="196" x2="214" y2="196" stroke="#111827" stroke-width="2" marker-end="url(#st-b)"/>
+        <text x="257" y="170" text-anchor="middle" fill="#111827" font-size="11">决策 / 结果</text>
+        <path d="M 234 150 C 300 96, 460 96, 546 150" fill="none" stroke="#6b7280" stroke-width="2" marker-end="url(#st-a)"/>
+        <text x="390" y="102" text-anchor="middle" fill="#6b7280" font-size="12" font-weight="600">写入 write →</text>
+        <path d="M 546 214 C 460 268, 300 268, 234 214" fill="none" stroke="#6b7280" stroke-width="2" marker-end="url(#st-a)"/>
+        <text x="390" y="278" text-anchor="middle" fill="#6b7280" font-size="12" font-weight="600">← 检索 recall</text>
+        <text x="380" y="330" text-anchor="middle" fill="#64748b" font-size="12">循环 · 压缩触发 · 权限 · 错误处理</text>
+      </svg>
+      <figcaption>模型只看得见上下文里的东西；上下文与记忆之间，由运行时负责在合适时机搬运信息。</figcaption>
+    </figure>
+    <dl class="defs tight rv-i">
+      <div><dt>模型：</dt><dd>只看得到上下文里有的东西，一次一窗。</dd></div>
+      <div><dt>上下文：</dt><dd>工作台，有限、易失、会被污染。</dd></div>
+      <div><dt>记忆：</dt><dd>文件柜，持久、容量大，写入和检索都要运行时调度。</dd></div>
+      <div><dt>运行时：</dt><dd>在合适的时机压缩上下文、在任务边界读写记忆。</dd></div>
+    </dl>
+  </div>
+</section>
+ 
+<!-- 10. 记忆设计三原则 -->
+<section id="s10">
+  <div class="wrap">
+    <div class="sec-head rv-i"><span class="num a">10</span><h2>记忆设计三原则</h2></div>
+    <p class="lede rv-i">呼应第一课的「停止条件」。</p>
+    <dl class="defs rv-i">
+      <div><dt class="t-a">可追溯：</dt><dd>每条记忆写明来源和时间。谁说的、什么时候、因为哪次任务，不能只留结论。</dd></div>
+      <div><dt class="t-a">结构化优于堆原文：</dt><dd>提炼成条目（事实/经历/经验），不要把整段聊天记录原样存进去。</dd></div>
+      <div><dt class="t-a">有遗忘机制：</dt><dd>过时要更新，冲突要覆盖。记忆不是越多越好，检索质量取决于信噪比。</dd></div>
+    </dl>
+  </div>
+</section>
+ 
+<footer>Agent 通识课 · 第二课 Context 与 Memory · 单文件离线演示</footer>
+ 
+<script>
+/* ---------- 基础 ---------- */
+var RM = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function wait(ms){return new Promise(function(r){setTimeout(r, RM ? 0 : ms);});}
+function $(s){return document.querySelector(s);}
+function el(html){var d=document.createElement('div');d.innerHTML=html;return d.firstElementChild;}
+ 
+/* ---------- 顶部进度条：黑 → 灰 ---------- */
+var bar=document.getElementById('progress'), C1=[17,24,39], C2=[107,114,128];
+function onScroll(){
+  var h=document.documentElement;
+  var p=h.scrollTop/((h.scrollHeight-h.clientHeight)||1);
+  bar.style.width=(p*100)+'%';
+  var c=C1.map(function(v,i){return Math.round(v+(C2[i]-v)*p);});
+  bar.style.background='rgb('+c.join(',')+')';
+}
+addEventListener('scroll',onScroll,{passive:true}); onScroll();
+ 
+/* ---------- 滚动显现：fade + translateY，子元素 80ms 交错，只播一次 ---------- */
+var io=new IntersectionObserver(function(es){
+  es.forEach(function(en){
+    if(!en.isIntersecting) return;
+    var elm=en.target;
+    if(elm.dataset.done) return;
+    elm.dataset.done='1';
+    elm.classList.add('in');
+    io.unobserve(elm);
+  });
+},{threshold:.12});
+document.querySelectorAll('.rv-i').forEach(function(elm){
+  var sibs=[].slice.call(elm.parentElement.children).filter(function(c){return c.classList.contains('rv-i');});
+  elm.style.transitionDelay=(sibs.indexOf(elm)*80)+'ms';
+  io.observe(elm);
+});
+ 
+/* ---------- 代码高亮：关键字 / 字符串 / 注释三档 ---------- */
+(function(){
+  var code=document.getElementById('codeBlock');
+  var txt=code.textContent;
+  var esc=txt.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  var re=/(\/\/[^\n]*)|("[^"\n]*")|\b(const|async|function|for|let|if|else|return|throw|await|new|of|in)\b/g;
+  code.innerHTML=esc.replace(re,function(m,c,s,k){
+    if(c) return '<span class="c">'+c+'</span>';
+    if(s) return '<span class="s">'+s+'</span>';
+    return '<span class="k">'+k+'</span>';
+  });
+})();
+ 
+/* ---------- 演示状态机 ---------- */
+var logEl=$('#log'), fixedZone=$('#fixedZone'), histZone=$('#histZone'),
+    memZone=$('#memZone'), memEmpty=$('#memEmpty'), badgeZone=$('#badgeZone'),
+    meterFill=$('#meterFill'), meterBox=$('#meterBox'), meterText=$('#meterText'),
+    ctxInner=$('#ctxInner'),
+    btnNext=$('#btnNext'), btnAuto=$('#btnAuto'), btnReset=$('#btnReset');
+ 
+/* 计量口径：窗口 10,000t，1% = 100t；固定块 300+700 = 10% */
+var FIXED=[['系统提示','300t'],['工具定义','700t']];
+var MEM_LINES=[
+  '[事实] 常改文档位于 docs/，如 meeting.docx（会议纪要）。',
+  '[经历] 2026-12-14 修正 meeting.docx 错字 3 处，verifyDocument 验收通过。',
+  '[经验] readDocument 返回很长；先 findText 定位、再局部处理更省上下文。'
+];
+ 
+function addLog(cls,html){var n=el('<div class="'+cls+'">'+html+'</div>');logEl.appendChild(n);logEl.scrollTop=logEl.scrollHeight;}
+function addBlock(label,t,extra){
+  var n=el('<div class="ck new '+(extra||'')+'"><span>'+label+'</span><span class="mono">'+t+'</span></div>');
+  histZone.appendChild(n); return n;
+}
+function setPct(p){
+  meterFill.style.width=p+'%';
+  meterBox.classList.toggle('danger',p>90);
+  meterText.textContent=p+'%';
+}
+function renderFixed(){
+  fixedZone.innerHTML=''; histZone.innerHTML='';
+  FIXED.forEach(function(f){
+    fixedZone.appendChild(el('<div class="ck"><span>'+f[0]+'</span><span class="mono">'+f[1]+'</span></div>'));
+  });
+  setPct(10);
+}
+function addBadge(cls,text){
+  var b=el('<div class="badge '+cls+'"><span>'+text+'</span></div>');
+  badgeZone.appendChild(b);   /* 堆叠保留，两幕徽章并排对比 */
+}
+ 
+/* 步骤数据（token 与百分比按 1% = 100t 口径对齐） */
+var ACT1=[
+  {t:'user', html:'把 docs/meeting.docx 中的“己经”改为“已经”、“按排”改为“安排”，保留格式。',
+   blocks:[['用户目标','200t','']], pct:12},
+  {t:'model', html:'listFiles(docs/)', tool:'找到 docs/meeting.docx',
+   blocks:[['工具结果','400t','']], pct:16},
+  {t:'model', html:'readDocument(docs/meeting.docx)', tool:'全文 3 个段落 + 样式（很长）',
+   blocks:[['工具结果','3500t','big']], pct:51},
+  {t:'model', html:'findText("己经")', tool:'出现 2 次',
+   blocks:[['工具结果','500t','']], pct:56},
+  {t:'model', html:'findText("按排")', tool:'出现 1 次',
+   blocks:[['工具结果','500t','']], pct:61},
+  {t:'model', html:'replaceText ×2 + saveDocument', tool:'已替换 3 处并保存（工具回传改后全文）',
+   blocks:[['工具结果','3100t','big']], pct:92},
+  {t:'compact'},
+  {t:'model', html:'verifyDocument(forbidden: 己经, 按排)', tool:'残留 0 处，样式一致',
+   blocks:[['工具结果','100t','']], pct:36},
+  {t:'done1', html:'已修正 3 处错字：己经→已经（2 处）、按排→安排（1 处），格式未变。'}
+];
+var ACT2=[
+  {t:'user', html:'帮我把 docs/meeting.docx 里的错字再检查一遍。',
+   blocks:[['用户目标','200t','']], pct:12},
+  {t:'recall'},
+  {t:'model', html:'readDocument(docs/meeting.docx)', note:'跳过 listFiles——记忆里已有路径',
+   tool:'全文 3 个段落 + 样式', blocks:[['工具结果','3500t','big']], pct:49},
+  {t:'model', html:'findText ×2', tool:'无残留',
+   blocks:[['工具结果','1000t','']], pct:59},
+  {t:'done2', html:'检查完毕，上次修正的 3 处错字没有复发，文档是干净的。'}
+];
+ 
+var phase=0, step=-1, busy=false, autoTimer=null;
+ 
+async function runStep(s){
+  if(s.t==='user'){
+    addLog('msg-user',s.html);
+    s.blocks.forEach(function(b){addBlock(b[0],b[1],b[2]);});
+    setPct(s.pct);
+  }else if(s.t==='model'){
+    addLog('msg-model','<span class="mono">'+s.html+'</span>'+(s.note?'<span class="note">'+s.note+'</span>':''));
+    addLog('msg-tool',s.tool);
+    s.blocks.forEach(function(b){addBlock(b[0],b[1],b[2]);});
+    setPct(s.pct);
+  }else if(s.t==='compact'){
+    busy=true;
+    var kids=[].slice.call(histZone.children);
+    kids.forEach(function(k){k.classList.add('shake');});
+    await wait(600);
+    /* 先固定高度再塌缩：height 从 px → 0 才能平滑过渡（auto 无法插值） */
+    kids.forEach(function(k){k.style.height=k.offsetHeight+'px';});
+    void histZone.offsetHeight; /* 强制回流，确保过渡生效 */
+    kids.forEach(function(k){k.classList.add('gone');});
+    await wait(580);
+    histZone.innerHTML='';
+    /* 用户目标不参与压缩——呼应第 3 节「被稀释」：目标要始终保留 */
+    histZone.appendChild(el('<div class="ck new"><span>用户目标</span><span class="mono">200t</span></div>'));
+    histZone.appendChild(el('<div class="ck summary new"><span>摘要：已定位 meeting.docx 三处错字并保存修改（省略中间过程）</span><span class="mono">~2300t</span></div>'));
+    setPct(35);
+    addLog('sys-b','上下文接近上限，已压缩旧历史（摘要本身也占 token）。');
+    busy=false;
+  }else if(s.t==='recall'){
+    busy=true;
+    await wait(150);
+    [].slice.call(memZone.querySelectorAll('.mem-line')).forEach(function(l){l.classList.add('pulse');});
+    addBlock('记忆检索结果','150t','mem');
+    setPct(14);
+    addLog('sys-a','命中 3 条记忆：文档路径、上次经历、处理经验。');
+    await wait(600);
+    busy=false;
+  }else if(s.t==='done1'){
+    addLog('msg-ans',s.html);
+    busy=true;
+    await wait(350);
+    memEmpty.style.display='none';
+    for(var i=0;i<MEM_LINES.length;i++){
+      (function(txt){
+        var n=el('<div class="mem-line new">'+txt+'</div>');
+        memZone.appendChild(n);
+      })(MEM_LINES[i]);
+      await wait(200);
+    }
+    addLog('sys-a','任务结束，已提炼 3 条记忆。');
+    addBadge('b','第一幕：8 步完成（含 1 次压缩）');
+    busy=false;
+  }else if(s.t==='done2'){
+    addLog('msg-ans',s.html);
+    busy=true;
+    await wait(350);
+    /* 更新/遗忘：改写经历条目，呼应第 6 节循环的第三个节点 */
+    var lines=[].slice.call(memZone.querySelectorAll('.mem-line'));
+    var ep=lines.filter(function(l){return l.textContent.indexOf('[经历]')===0;})[0];
+    if(ep){
+      ep.classList.remove('new','pulse');
+      ep.textContent='[经历] 2026-12-14 修正 meeting.docx 错字 3 处；同日复查无复发。';
+      ep.classList.add('pulse');
+    }
+    addLog('sys-a','任务结束，经历条目已更新。');
+    addBadge('a','第二幕：4 步完成（开局检索记忆，跳过目录探索）');
+    busy=false;
+  }
+}
+ 
+async function startAct2(){
+  busy=true;
+  stopAuto();
+  addLog('sys-b','—— 新会话：上下文已清空，MEMORY.md 保留 ——');
+  ctxInner.classList.add('clearing');
+  await wait(420);
+  renderFixed();
+  ctxInner.classList.remove('clearing');
+  busy=false;
+}
+ 
+function next(){
+  if(busy) return;
+  if(phase===0){
+    step++;
+    if(step<ACT1.length){
+      runStep(ACT1[step]);
+      if(step===ACT1.length-1){phase=1;btnNext.textContent='进入第二幕：新会话 ▸';}
+    }
+  }else if(phase===1){
+    startAct2(); phase=2; step=-1; btnNext.textContent='下一步 ▸';
+  }else if(phase===2){
+    step++;
+    if(step<ACT2.length){
+      runStep(ACT2[step]);
+      if(step===ACT2.length-1){phase=3;btnNext.textContent='重新演示 ↻';}
+    }
+  }else{
+    resetAll();
+  }
+}
+ 
+function stopAuto(){
+  if(autoTimer){clearInterval(autoTimer);autoTimer=null;}
+  btnAuto.textContent='自动播放'; btnAuto.setAttribute('aria-pressed','false');
+}
+function toggleAuto(){
+  if(autoTimer){stopAuto();return;}
+  btnAuto.textContent='暂停'; btnAuto.setAttribute('aria-pressed','true');
+  autoTimer=setInterval(function(){
+    if(busy) return;
+    if(phase===1||phase===3){stopAuto();return;}
+    next();
+  },1200);
+}
+ 
+function resetAll(){
+  stopAuto();
+  phase=0; step=-1;
+  renderFixed();
+  logEl.innerHTML='';
+  memZone.querySelectorAll('.mem-line').forEach(function(l){l.remove();});
+  memEmpty.style.display='';
+  badgeZone.innerHTML='';
+  btnNext.textContent='下一步 ▸';
+  addLog('sys-b','就绪：点击「下一步 ▸」开始第一幕。');
+}
+ 
+btnNext.addEventListener('click',next);
+btnAuto.addEventListener('click',toggleAuto);
+btnReset.addEventListener('click',resetAll);
+document.addEventListener('keydown',function(e){
+  if(e.key==='Enter' && document.activeElement===document.body) next();
+});
+resetAll();
+</script>
+</body>
+</html>
